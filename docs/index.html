@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://nicechester.github.io/shellie/shellie-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Shellie chat mockup: Your machine, your bot, your keys.">
+<meta property="og:image:alt" content="Shellie: your machine, your bot, your keys.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://nicechester.github.io/shellie/shellie-og.png">
 <meta name="color-scheme" content="dark">
@@ -123,27 +123,18 @@ pre code { background: none; border: 0; padding: 0; }
 .btn-primary { background: var(--accent); color: var(--bg); }
 .btn-ghost { background: transparent; color: var(--accent); }
 
-/* chat mockup */
-.chat {
-  background: var(--panel);
+/* screenshots */
+.shot { margin: 0; }
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
 }
-.bubble {
-  max-width: 88%;
-  padding: 0.6rem 0.85rem;
-  border-radius: 12px;
-  font-size: 0.95rem;
-}
-.bubble p { margin: 0; }
-.bubble.me { align-self: flex-end; background: var(--panel-2); color: var(--text); }
-.bubble.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--border); }
-.bubble pre { margin: 0.5rem 0 0; padding: 0.5rem 0.7rem; font-size: 0.85rem; }
-.caption { color: var(--muted); font-size: 0.85rem; margin-top: 0.5rem; }
+.shot figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.6rem; }
+#why .shot { margin-top: 2rem; max-width: 620px; }
+.hero .shot { max-width: 420px; margin-left: auto; }
 
 /* cards */
 .grid {
@@ -248,16 +239,10 @@ details p { margin: 0.6rem 0 0; color: var(--text); }
       </div>
     </div>
     <div>
-      <div class="chat" aria-hidden="true">
-        <div class="bubble me"><p>!ls ~/workspace</p></div>
-        <div class="bubble bot"><pre><code>$ ls ~/workspace
-notes.md  report.pdf
-[exit 0]</code></pre></div>
-        <div class="bubble me"><p>every weekday at 9 send me a news briefing</p></div>
-        <div class="bubble bot"><p>🗓️ Added schedule: news briefing (0 9 * * 1-5)</p></div>
-      </div>
-      <p class="sr-only">Illustrative conversation. You send: !ls ~/workspace. Shellie replies with the command output notes.md and report.pdf, exit status 0. You send: every weekday at 9 send me a news briefing. Shellie replies: Added schedule: news briefing (0 9 * * 1-5).</p>
-      <p class="caption">Illustrative conversation.</p>
+      <figure class="shot">
+        <img src="scheduled-run.png" width="1399" height="1610" alt="Telegram chat with scheduled runs posting their results, followed by a notice that the models are retrying after a failure.">
+        <figcaption>Scheduled runs post their results to Telegram on their own.</figcaption>
+      </figure>
     </div>
   </div>
 </section>
@@ -268,6 +253,10 @@ notes.md  report.pdf
     <p>Shellie started as an experiment: how much of a personal agent can run on a machine you already own, on a free LLM tier? It was shaped around free-tier Gemini Flash-Lite, and it runs on a Raspberry Pi, an old Mac or a Linux box.</p>
     <p>It now runs in two places and handles its author's project and personal management every day. That daily use is the proof, not a download count.</p>
     <p class="muted">Small by design: zero pip dependencies, Python 3.8+ standard library only, and a design goal of under 30 MB RSS.</p>
+    <figure class="shot">
+      <img src="shell-mode.png" width="1425" height="916" alt="Telegram chat in shell mode: each message runs as a shell command, with ls and cd output shown in a code block.">
+      <figcaption>Shell mode: each message runs as a shell command, and <code>cd</code> persists for the session.</figcaption>
+    </figure>
   </div>
 </section>
 
