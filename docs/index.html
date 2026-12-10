@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shellie — Self-Hosted Personal AI Agent on Telegram</title>
+<meta name="description" content="Shellie is a single-user Telegram agent that runs on your own Mac, Linux PC or Raspberry Pi. Instant shell commands, an LLM with tools, Python standard library only.">
+<link rel="canonical" href="https://nicechester.github.io/shellie/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Shellie — Self-Hosted Personal AI Agent on Telegram">
+<meta property="og:description" content="Shellie is a single-user Telegram agent that runs on your own Mac, Linux PC or Raspberry Pi. Instant shell commands, an LLM with tools, Python standard library only.">
+<meta property="og:url" content="https://nicechester.github.io/shellie/">
+<meta property="og:site_name" content="Shellie">
+<meta property="og:image" content="https://nicechester.github.io/shellie/shellie-og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shellie chat mockup: Your machine, your bot, your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nicechester.github.io/shellie/shellie-og.png">
+<meta name="color-scheme" content="dark">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel-2: #21262d;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #3fb950;
+  --warn: #d29922;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.wrap { max-width: 960px; margin: 0 auto; padding: 0 1.25rem; }
+section { padding: 2.5rem 0; border-top: 1px solid var(--border); }
+h1, h2, h3 { line-height: 1.25; }
+h1 { font-size: 2.75rem; margin: 0.5rem 0 0.75rem; }
+h2 { font-size: 1.6rem; margin: 0 0 1rem; }
+h3 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+p { margin: 0 0 1rem; }
+code, pre, .mono {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+code {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  color: var(--text);
+}
+pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  overflow-x: auto;
+  margin: 0 0 1rem;
+}
+pre code { background: none; border: 0; padding: 0; }
+.muted { color: var(--muted); }
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* header */
+.site-header { border-bottom: 1px solid var(--border); }
+.nav { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; justify-content: space-between; padding-top: 0.9rem; padding-bottom: 0.9rem; }
+.brand { color: var(--text); font-weight: 700; text-decoration: none; font-family: var(--mono); }
+.nav nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.nav nav a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+.nav nav a:hover { color: var(--text); }
+
+/* hero */
+.hero { border-top: 0; padding-top: 3rem; }
+.hero-grid { display: grid; gap: 2rem; }
+@media (min-width: 800px) {
+  .hero-grid { grid-template-columns: 1fr 1fr; align-items: center; }
+}
+.badge {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  margin: 0;
+}
+.lead { font-size: 1.2rem; color: var(--text); margin-bottom: 0.75rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
+.btn {
+  display: inline-block;
+  padding: 0.6rem 1.1rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+.btn-primary { background: var(--accent); color: var(--bg); }
+.btn-ghost { background: transparent; color: var(--accent); }
+
+/* chat mockup */
+.chat {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.bubble {
+  max-width: 88%;
+  padding: 0.6rem 0.85rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
+.bubble p { margin: 0; }
+.bubble.me { align-self: flex-end; background: var(--panel-2); color: var(--text); }
+.bubble.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--border); }
+.bubble pre { margin: 0.5rem 0 0; padding: 0.5rem 0.7rem; font-size: 0.85rem; }
+.caption { color: var(--muted); font-size: 0.85rem; margin-top: 0.5rem; }
+
+/* cards */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.2rem;
+}
+.card p:last-child { margin-bottom: 0; }
+
+/* architecture */
+.arch {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: stretch;
+}
+.box {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.box.inner { background: var(--panel); }
+.box .label { font-family: var(--mono); font-size: 0.88rem; }
+.box-row { display: grid; gap: 0.6rem; }
+@media (min-width: 640px) {
+  .box-row.two { grid-template-columns: 1fr 1fr; }
+  .box-row.three { grid-template-columns: 1fr 1fr 1fr; }
+}
+.arrow { text-align: center; color: var(--muted); font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; }
+
+/* install */
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: 0.6rem; }
+
+/* security: amber, because it is a warning rather than a success state */
+.security {
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--warn);
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 1.25rem 1.5rem;
+}
+.security h2 { font-weight: 800; }
+.security ul { padding-left: 1.2rem; margin: 0; }
+.security li { margin-bottom: 0.6rem; }
+
+/* faq */
+details {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.6rem;
+}
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 0.6rem 0 0; color: var(--text); }
+
+/* footer */
+.site-footer { border-top: 1px solid var(--border); padding: 2rem 0 3rem; color: var(--muted); font-size: 0.95rem; }
+.site-footer ul { list-style: none; padding: 0; margin: 0.75rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.site-footer p { margin: 0; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="#top">Shellie</a>
+    <nav aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#security">Security</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/nicechester/shellie">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="badge">python 3.8+ · stdlib only · self-hosted</p>
+      <h1>Shellie</h1>
+      <p class="lead">Your machine, your bot, your keys.</p>
+      <p>Shellie is a personal AI agent that answers on Telegram and runs 24/7 on the Raspberry Pi, old Mac or Linux box you already own. Run shell commands from your phone in about 0.1 seconds, or ask an LLM that can use your shell, files, memory and schedules. Built to make the free Gemini tier go a long way. Zero pip dependencies.</p>
+      <div class="buttons">
+        <a class="btn btn-primary" href="#install">Install</a>
+        <a class="btn btn-ghost" href="https://github.com/nicechester/shellie">View on GitHub</a>
+      </div>
+    </div>
+    <div>
+      <div class="chat" aria-hidden="true">
+        <div class="bubble me"><p>!ls ~/workspace</p></div>
+        <div class="bubble bot"><pre><code>$ ls ~/workspace
+notes.md  report.pdf
+[exit 0]</code></pre></div>
+        <div class="bubble me"><p>every weekday at 9 send me a news briefing</p></div>
+        <div class="bubble bot"><p>🗓️ Added schedule: news briefing (0 9 * * 1-5)</p></div>
+      </div>
+      <p class="sr-only">Illustrative conversation. You send: !ls ~/workspace. Shellie replies with the command output notes.md and report.pdf, exit status 0. You send: every weekday at 9 send me a news briefing. Shellie replies: Added schedule: news briefing (0 9 * * 1-5).</p>
+      <p class="caption">Illustrative conversation.</p>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Why Shellie exists</h2>
+    <p>Shellie started as an experiment: how much of a personal agent can run on a machine you already own, on a free LLM tier? It was shaped around free-tier Gemini Flash-Lite, and it runs on a Raspberry Pi, an old Mac or a Linux box.</p>
+    <p>It now runs in two places and handles its author's project and personal management every day. That daily use is the proof, not a download count.</p>
+    <p class="muted">Small by design: zero pip dependencies, Python 3.8+ standard library only, and a design goal of under 30 MB RSS.</p>
+  </div>
+</section>
+
+<section id="tracks">
+  <div class="wrap">
+    <h2>Two tracks: bypass or LLM</h2>
+    <p>Every message takes one of two paths.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Bypass track: instant, no LLM</h3>
+        <p>Commands run right away, with no model call. <code>!&lt;cmd&gt;</code> runs a shell command in about 0.1 seconds. Memory, schedules, files and settings have their own slash commands, such as <code>/mem</code>, <code>/schedule</code>, <code>/file</code> and <code>/set</code>.</p>
+      </div>
+      <div class="card">
+        <h3>LLM track: everything else</h3>
+        <p>Any other message goes to your model chain, which can use tools: shell, memory, web search, files, schedules, skills and MCP servers. If one model rate-limits or fails, the chain falls to the next one.</p>
+      </div>
+    </div>
+    <p class="muted">The full command list is in the <a href="https://github.com/nicechester/shellie#readme">README</a>.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Features</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Long-term memory</h3>
+        <p>A permanent core file you curate, plus daily notes the model appends. Core plus today's notes go into every call; older notes are searched on demand.</p>
+      </div>
+      <div class="card">
+        <h3>Scheduled prompts</h3>
+        <p>Standard 5-field cron (legacy daily/weekdays/every forms still work) and one-shot "at" times. Up to 20 schedules, 15-minute minimum interval. Missed runs are skipped, never replayed.</p>
+      </div>
+      <div class="card">
+        <h3>Files and attachments</h3>
+        <p>Send images, PDFs, audio, video or text files in chat. Pull files back with <code>/file</code> or browse the workspace with <code>/browse</code>. Limits: 5 attachments and 5 MB per message.</p>
+      </div>
+      <div class="card">
+        <h3>Skills</h3>
+        <p>Procedure docs the model reads and follows (<code>.md</code>), plus <code>.py</code> helper scripts it can run. Ask in chat to create one, or drop a file in <code>~/.shellie/skills/</code>. Changes are announced in chat.</p>
+      </div>
+      <div class="card">
+        <h3>MCP servers (optional)</h3>
+        <p>Connect remote tools over Streamable HTTP, with static headers or an OAuth 2.0 login (code + PKCE, copy-paste flow). Chat proposals need your Confirm tap. SSE and stdio are not supported.</p>
+        <p><a href="https://github.com/nicechester/shellie/blob/main/mcp-setup.md">setup guide</a></p>
+      </div>
+      <div class="card">
+        <h3>Runtime settings</h3>
+        <p>25 settings can be changed without a restart. Most work from Telegram; secrets and <code>ALLOWED_USER_ID</code> are web-only.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap">
+    <h2>How it fits together</h2>
+    <div class="arch" aria-hidden="true">
+      <div class="box"><span class="label">Telegram (you)</span></div>
+      <div class="arrow">↓ long-poll · api.telegram.org</div>
+      <div class="box">
+        <div class="label">Shellie process on your machine (single instance, long-poll)</div>
+        <div class="box-row two" style="margin-top:0.6rem">
+          <div class="box inner"><span class="label">Bypass handlers</span><br>shell, memory, files, settings, schedules</div>
+          <div class="box inner"><span class="label">LLM chain</span><br>tools (shell, memory, search, files, schedule, skills, MCP)</div>
+        </div>
+      </div>
+      <div class="arrow">↓ outbound</div>
+      <div class="box-row three">
+        <div class="box"><span class="label">generativelanguage.googleapis.com</span><br>Gemini</div>
+        <div class="box">Optional OpenAI-compatible server</div>
+        <div class="box">Optional MCP servers</div>
+      </div>
+      <div class="box-row two">
+        <div class="box"><span class="label">Local web UI: 127.0.0.1:8321</span><br>settings only</div>
+        <div class="box"><span class="label">~/.shellie</span> (config, memory, skills, schedules)<br><span class="label">~/workspace</span> (outputs, uploads)</div>
+      </div>
+    </div>
+    <p class="sr-only">Architecture. Telegram (you) connects by long-poll to the Shellie process on your machine. Inside it, bypass handlers run shell, memory, files, settings and schedules, and the LLM chain calls tools: shell, memory, search, files, schedule, skills and MCP. Outbound connections go to api.telegram.org, generativelanguage.googleapis.com (Gemini), an optional OpenAI-compatible server and optional MCP servers. The local web UI at 127.0.0.1:8321 changes settings only. Storage is ~/.shellie and ~/workspace.</p>
+    <p class="muted">Paths are the defaults. SHELLIE_HOME and SHELLIE_WORKSPACE can be changed.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p>macOS or Linux, Python 3.8+. No checkout needed.</p>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/nicechester/shellie/main/launchd/install.sh | sh</code></pre>
+    <p class="muted">Prefer to read the script first? Clone the repository and run <code>sh launchd/install.sh</code> from the checkout.</p>
+    <ol class="steps">
+      <li>Create a bot with @BotFather and copy the token.</li>
+      <li>Get your numeric user ID from @userinfobot.</li>
+      <li>Open <code>http://127.0.0.1:8321/</code> and enter <code>TELEGRAM_BOT_TOKEN</code>, <code>GEMINI_API_KEY</code> and <code>ALLOWED_USER_ID</code>. Polling starts as soon as all three are set; no restart needed.</li>
+    </ol>
+    <ul>
+      <li>Running the same command again upgrades in place; your <code>.env</code> and <code>settings.json</code> are kept. On Linux, run <code>loginctl enable-linger $USER</code> for start at boot without a login.</li>
+      <li>Windows is not supported.</li>
+    </ul>
+    <p><a href="https://github.com/nicechester/shellie#readme">Full instructions in the README</a></p>
+  </div>
+</section>
+
+<section id="security">
+  <div class="wrap">
+    <div class="security">
+      <h2>Security boundary: read this before you install</h2>
+      <p><strong>Shellie runs shell commands as your user. Treat it as remote-code-execution-equivalent access to that machine.</strong></p>
+      <ul>
+        <li>Only one Telegram user ID, <code>ALLOWED_USER_ID</code>, can use the bot. With no valid value, polling does not start (fail-closed). Messages from anyone else get no reply.</li>
+        <li>Prompt injection is a real risk. Text in shell output, files, web results or MCP output can influence a model that can run commands without asking. Do not point Shellie at untrusted content.</li>
+        <li>MCP servers see whatever the model sends them. Add only servers you trust.</li>
+        <li>Secrets are web-only. Bot token, API keys, user ID and MCP config can only be changed from the local web UI, which binds to 127.0.0.1 only and has no login. Telegram <code>/set</code> is refused for those keys.</li>
+        <li>The bot token and API keys (<code>TELEGRAM_BOT_TOKEN</code>, <code>GEMINI_API_KEY</code>, <code>OPENAI_API_KEY</code>) are stripped from the environment of shell commands the model runs. <code>.env</code>, <code>settings.json</code> and MCP tokens are written with 0600 permissions.</li>
+        <li>Shell commands are not sandboxed. Message text still goes through Telegram and to your configured model provider.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <details>
+      <summary>Is Shellie a hosted service?</summary>
+      <p>No. You run it on your own machine; there is nothing to sign up for. You need your own Telegram bot and model API key.</p>
+    </details>
+    <details>
+      <summary>Can several people use one bot?</summary>
+      <p>No. It is a single-user bot tied to one Telegram user ID.</p>
+    </details>
+    <details>
+      <summary>Which platforms are supported?</summary>
+      <p>macOS (launchd), Linux (systemd user unit) and Raspberry Pi OS (Bullseye and Bookworm). Python 3.8 or newer. Windows is refused at startup.</p>
+    </details>
+    <details>
+      <summary>Can I use something other than Gemini?</summary>
+      <p>Yes. <code>LLM_MODEL_CHAIN</code> can mix <code>gemini/</code> and <code>openai/</code> entries, so any OpenAI-compatible server (OpenRouter, Groq, LM Studio, Ollama) works as a fallback or primary. A Gemini key is still required.</p>
+    </details>
+    <details>
+      <summary>What does it connect to?</summary>
+      <p><code>api.telegram.org</code>, <code>generativelanguage.googleapis.com</code>, plus any OpenAI-compatible or MCP server you configure.</p>
+    </details>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Shellie · Self-hosted personal AI agent on Telegram</p>
+    <ul>
+      <li><a href="https://github.com/nicechester/shellie">GitHub repository</a></li>
+      <li><a href="https://github.com/nicechester/shellie#readme">README</a></li>
+      <li><a href="https://github.com/nicechester/shellie/blob/main/mcp-setup.md">MCP setup guide</a></li>
+      <li><a href="https://github.com/nicechester/shellie/issues">Issues</a></li>
+      <li><a href="https://github.com/nicechester/shellie/blob/main/LICENSE">MIT License</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

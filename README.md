@@ -3,6 +3,8 @@
 A personal Telegram agent that runs on your own machine. Zero pip dependencies —
 Python 3.8+ standard library only. Current version: **1.3.0**.
 
+Homepage: https://nicechester.github.io/shellie/
+
 ## 1. Overview
 
 Shellie is a single-user Telegram bot that runs continuously on a
@@ -42,7 +44,7 @@ to interact with it:
   (except the web-only keys, listed in [§7](#7-settings)). See [§7](#7-settings).
 - **MCP servers (optional)** — remote tools over Streamable HTTP, with static
   headers or an OAuth 2.0 login. Setup walkthrough, including a Google Drive
-  example: **[docs/mcp-setup.md](docs/mcp-setup.md)**. Summary in [§7](#mcp-servers-http).
+  example: **[mcp-setup.md](mcp-setup.md)**. Summary in [§7](#mcp-servers-http).
 - **Skills** — built-in and user skills the LLM can use. See [§8](#8-skills).
 
 **Design goals:** zero pip dependencies (Python 3.8+ standard library only),
@@ -429,7 +431,7 @@ ending in `nologin`/`false`.
 
 `MCP_SERVERS` lets the LLM call tools on remote MCP (Model Context Protocol)
 servers, alongside the built-in tools. The full walkthrough, including a Google
-Drive example, is in **[docs/mcp-setup.md](docs/mcp-setup.md)**. This section is
+Drive example, is in **[mcp-setup.md](mcp-setup.md)**. This section is
 the reference.
 
 **Supported:** Streamable HTTP only (each call is a JSON POST to `url`), static
@@ -640,8 +642,10 @@ launchd/            macOS launchd plist, install.sh and uninstall.sh (both OSes)
 systemd/            Linux/Pi systemd user unit
 skills/             built-in skills, auto-listed in the system prompt
 memory/MEMORY.md    core long-term memory file (memory/YYYY-MM-DD.md holds per-day entries)
-docs/mcp-setup.md   MCP server setup guide, with a Google Drive example
-docs/gemini_429_observations.md   notes on Gemini 429 behavior
+docs/index.html     project homepage (GitHub Pages)
+docs/sitemap.xml    homepage sitemap
+mcp-setup.md        MCP server setup guide, with a Google Drive example
+gemini_429_observations.md   notes on Gemini 429 behavior
 tests/              unittest suite
 ```
 
