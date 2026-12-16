@@ -25,6 +25,7 @@ _MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")
 # some providers use "vendor/model", so the Gemini pattern is too strict.
 _OPENAI_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$")
 _OPENAI_BASE_RE = re.compile(r"^https?://[^\s/]+\S*$")
+_EMBEDDING_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,63}$")
 _LLM_PROVIDERS = ("gemini", "openai")
 # Legacy keys (pre-#33) folded into LLM_MODEL_CHAIN on load; never stored again.
 _LEGACY_CHAIN_KEYS = ("LLM_BACKEND", "GEMINI_MODEL_CHAIN", "OPENAI_MODEL_CHAIN")
@@ -243,6 +244,15 @@ def _split_model_chain(raw: Any, pattern: "re.Pattern[str]") -> Tuple[str, ...]:
 
 def _parse_model_chain(raw: Any) -> Tuple[str, ...]:
     return _split_model_chain(raw, _MODEL_RE)
+
+
+def _parse_embedding_model(raw: Any) -> str:
+    s = str(raw).strip()
+    if s.startswith("models/"):
+        s = s[len("models/"):]
+    if not _EMBEDDING_MODEL_RE.match(s):
+        raise ValueError("Model name: letters, digits, '.', '_' or '-' (max 64 chars)")
+    return s
 
 
 def _as_item_list(raw: Any) -> List[str]:
@@ -529,6 +539,18 @@ CATALOG: Tuple[SettingSpec, ...] = (
         apply_timing="immediate (next web search)",
         description="Model used for execute_web_search (google_search grounding)",
         constraint="Single model name",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDINGS", "bool", _parse_bool,
+        default=False, apply_timing="immediate (next memory save or recall)",
+        description="Embed dated memories with the Gemini embedding API for hybrid recall (sends memory text to Google)",
+        constraint="true/false",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDING_MODEL", "str", _parse_embedding_model,
+        default="gemini-embedding-001", apply_timing="immediate (next memory save or recall)",
+        description="Gemini embedding model used for memory vectors",
+        constraint="Model name, letters/digits/._- (max 64 chars)",
     ),
 )
 

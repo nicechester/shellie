@@ -12,11 +12,11 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from src.agent.config import settings, SHELLIE_WORKSPACE
+from src.agent.config import settings, MEMORY_DIR, SHELLIE_WORKSPACE
 from src.agent.core import chat_admin, mcp, mcp_oauth, scheduler, tasks
 from src.agent.core.gemini import get_retry_status, parse_response, run_tool
 from src.agent.core.llm import call_llm
-from src.agent.core.memory import read_memory
+from src.agent.core.memory import core_size_warning, export as export_memory, read_memory
 from src.agent.core.shell import execute_shell, execute_shell_in
 from src.agent.telegram import files as tg_files
 from src.agent.telegram.client import (
@@ -119,7 +119,7 @@ _HELP_TEXT = (
     "<code>!&lt;cmd&gt;</code> / <code>/sh &lt;cmd&gt;</code> — run shell command\n"
     "<code>!!</code> / <code>/shell</code> — toggle shell mode (every message runs as a shell command; "
     "<code>!!</code> / <code>exit</code> / ❌ to leave)\n"
-    "<code>/mem</code> — show long-term memory\n"
+    "<code>/mem</code> — show long-term memory (<code>/mem export</code> writes dated memories to memory/export/)\n"
     "<code>/reset</code> — clear conversation history\n"
     "<code>/restart</code> — restart the process\n"
     "<code>/queue</code> — show task queue status\n"
@@ -1150,10 +1150,20 @@ def _handle_bypass_command(chat_id: int, text: str) -> bool:
         return True
 
     if cmd == "/mem":
-        send_message(
-            chat_id,
-            "🧠 <b>Long-term memory (core + today)</b>\n\n<pre>{}</pre>".format(html.escape(read_memory())),
-        )
+        tokens = text.split()
+        if len(tokens) > 1 and tokens[1].lower() == "export":
+            export_dir = os.path.join(MEMORY_DIR, "export")
+            count = export_memory(export_dir)
+            send_message(
+                chat_id,
+                "🧠 Exported {} entries to <code>{}</code>".format(count, html.escape(export_dir)),
+            )
+            return True
+        reply = "🧠 <b>Long-term memory (core + today)</b>\n\n<pre>{}</pre>".format(html.escape(read_memory()))
+        warning = core_size_warning()
+        if warning:
+            reply += "\n\n⚠️ {}".format(html.escape(warning))
+        send_message(chat_id, reply)
         return True
 
     if cmd == "/reset":

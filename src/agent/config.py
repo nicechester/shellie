@@ -43,6 +43,7 @@ SHELLIE_WORKSPACE = os.path.abspath(
 
 MEMORY_DIR = os.path.join(SHELLIE_HOME, "memory")
 MEMORY_FILE = os.path.join(MEMORY_DIR, "MEMORY.md")
+MEMORY_DB_FILE = os.path.join(SHELLIE_HOME, "memory.db")  # dated memories (FTS5 + optional vectors)
 SKILLS_DIR = os.path.join(SHELLIE_HOME, "skills")       # user skills (takes priority)
 REPO_SKILLS_DIR = os.path.join(BASE_DIR, "skills")      # built-in repo skills
 OFFSET_FILE = os.path.join(SHELLIE_HOME, ".update_offset")
