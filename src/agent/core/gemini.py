@@ -10,12 +10,13 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.agent.config import REPO_SKILLS_DIR, SKILLS_DIR, settings
 from src.agent.core import chat_admin, mcp, scheduler, shell
-from src.agent.core.memory import append_memory, read_memory
+from src.agent.core.memory import append_memory, read_memory, recall
 from src.agent.utils.http import http_post_h
 
 _LOGGER = logging.getLogger("shellie.gemini")
 
 _GEMINI_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+_GEMINI_EMBED_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{}:embedContent"
 
 _FALLBACK_5XX = (500, 502, 503, 504)
 
@@ -162,6 +163,44 @@ def _append_memory_declaration() -> Dict[str, Any]:
 
 def _append_memory_run(args: Dict[str, Any]) -> str:
     return append_memory(str(args.get("content", "")))
+
+
+def _recall_memory_declaration() -> Dict[str, Any]:
+    return {
+        "name": "recall_memory",
+        "description": (
+            "Search older dated long-term memories (not injected automatically). Returns the best "
+            "matches with dates. Use when the user refers to past facts, preferences or events "
+            "not in the current context."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Keywords or a natural-language question"},
+                "limit": {"type": "INTEGER", "description": "Max results, 1-10 (default 5)"},
+            },
+            "required": ["query"],
+        },
+    }
+
+
+def _recall_memory_run(args: Dict[str, Any]) -> str:
+    try:
+        try:
+            limit = int(args.get("limit", 5))
+        except (TypeError, ValueError):
+            limit = 5
+        limit = max(1, min(limit, 10))
+        hits = recall(str(args.get("query", "")), limit)
+        if not hits:
+            return "No matching memories found."
+        lines = ["Found {} memories:".format(len(hits))]
+        for i, hit in enumerate(hits, 1):
+            lines.append("{}. [{}] {}".format(i, hit["day"], hit["text"][:300]))
+        return "\n".join(lines)
+    except Exception as exc:
+        _LOGGER.warning("recall_memory failed: %s", exc.__class__.__name__)
+        return "Error: memory recall failed ({})".format(exc.__class__.__name__)
 
 
 def call_web_search(query: str) -> str:
@@ -343,6 +382,7 @@ def _manage_schedule_run(args: Dict[str, Any]) -> str:
 TOOL_REGISTRY: List[ToolEntry] = [
     ToolEntry("execute_shell", _execute_shell_declaration, _execute_shell_run),
     ToolEntry("append_memory", _append_memory_declaration, _append_memory_run),
+    ToolEntry("recall_memory", _recall_memory_declaration, _recall_memory_run),
     ToolEntry("execute_web_search", _execute_web_search_declaration, _execute_web_search_run),
     ToolEntry("send_file", _send_file_declaration, _send_file_run),
     ToolEntry("view_file", _view_file_declaration, _view_file_run),
@@ -430,7 +470,7 @@ def list_skills() -> str:
 def build_system_instruction() -> Dict[str, Any]:
     text = settings.get("SYSTEM_PROMPT")
     text += "\n\n[long-term memory]\n" + read_memory()
-    text += '\n(search older memories: run grep -ri "<keyword>" memory/ in the shell)'
+    text += '\n(older memories are not shown above: call recall_memory(query) to search them)'
 
     skills_text = list_skills()
     if skills_text:
@@ -622,7 +662,17 @@ def attempt_model(model: str, payload: Dict[str, Any], key: str, timeout: float,
     chain entry; hint is the server-suggested delay in seconds, or None.
     Raises for non-fallback statuses (e.g. 400/401/403). The pause between
     chain entries (delay) is the caller's job, not this function's."""
-    url = _GEMINI_URL_TEMPLATE.format(model)
+    return _post_with_retry(_GEMINI_URL_TEMPLATE.format(model), model, payload, key, timeout, delay)
+
+
+def attempt_embed(model: str, payload: Dict[str, Any], key: str, timeout: float, delay: float) -> Attempt:
+    """Embedding call (embedContent) with the same 429/5xx retry logic as
+    attempt_model(). Used by core/memory_db.py; never raises for fallback
+    statuses, only for non-fallback ones (the caller catches them)."""
+    return _post_with_retry(_GEMINI_EMBED_URL_TEMPLATE.format(model), model, payload, key, timeout, delay)
+
+
+def _post_with_retry(url: str, model: str, payload: Dict[str, Any], key: str, timeout: float, delay: float) -> Attempt:
     req_headers = {"x-goog-api-key": key}
     _set_retry_status("calling", model=model)
     _LOGGER.debug("Gemini request model=%s url=%s", model, url)

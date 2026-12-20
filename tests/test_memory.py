@@ -23,6 +23,8 @@ class TestMemory(unittest.TestCase):
             patch.object(memory, "MEMORY_DIR", self.memory_dir),
             patch.object(memory, "MEMORY_FILE", self.memory_file),
             patch.object(memory, "_today", lambda: _TODAY),
+            # Keep the rollover from firing (it would touch the real memory DB).
+            patch.object(memory, "_last_rollover_day", _TODAY),
         ]
         for p in self._patches:
             p.start()
