@@ -133,6 +133,39 @@ def add_entry(day: str, text: str, source: str = "tool") -> bool:
         conn.close()
 
 
+def insert_auto_entry(conn: sqlite3.Connection, day: str, text: str) -> Optional[int]:
+    """Insert one fact-extraction event on the caller's connection (no commit).
+    Returns the new row id, or None when (day, text) already exists."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO entries(day, text, created_at, source) VALUES (?, ?, ?, ?)",
+        (day, text, time.strftime("%Y-%m-%dT%H:%M:%S"), "auto"),
+    )
+    return cur.lastrowid if cur.rowcount else None
+
+
+def update_entry(conn: sqlite3.Connection, rid: int, text: str) -> None:
+    """Replace one entry's text on the caller's connection (no commit). The
+    embedding is cleared so backfill_all() re-embeds the new text; the
+    entries_au trigger keeps the FTS index in step."""
+    conn.execute(
+        "UPDATE entries SET text = ?, embedding = NULL, embedding_model = NULL WHERE id = ?",
+        (text, rid),
+    )
+
+
+def delete_entry(conn: sqlite3.Connection, rid: int) -> None:
+    """Delete one entry on the caller's connection (no commit)."""
+    conn.execute("DELETE FROM entries WHERE id = ?", (rid,))
+
+
+def list_entries(conn: sqlite3.Connection, source: str) -> List[Tuple[int, str, str]]:
+    """(id, day, text) rows with the given source, newest first."""
+    return conn.execute(
+        "SELECT id, day, text FROM entries WHERE source = ? ORDER BY day DESC, id DESC",
+        (source,),
+    ).fetchall()
+
+
 def _archive_path(memory_dir: str, day: str) -> str:
     archive_dir = os.path.join(memory_dir, "archive")
     os.makedirs(archive_dir, exist_ok=True)
