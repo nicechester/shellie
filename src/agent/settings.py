@@ -25,6 +25,7 @@ _MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")
 # some providers use "vendor/model", so the Gemini pattern is too strict.
 _OPENAI_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$")
 _OPENAI_BASE_RE = re.compile(r"^https?://[^\s/]+\S*$")
+_EMBEDDING_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,63}$")
 _LLM_PROVIDERS = ("gemini", "openai")
 # Legacy keys (pre-#33) folded into LLM_MODEL_CHAIN on load; never stored again.
 _LEGACY_CHAIN_KEYS = ("LLM_BACKEND", "GEMINI_MODEL_CHAIN", "OPENAI_MODEL_CHAIN")
@@ -245,6 +246,32 @@ def _parse_model_chain(raw: Any) -> Tuple[str, ...]:
     return _split_model_chain(raw, _MODEL_RE)
 
 
+def _parse_embedding_model(raw: Any) -> str:
+    s = str(raw).strip()
+    if s.startswith("models/"):
+        s = s[len("models/"):]
+    if not _EMBEDDING_MODEL_RE.match(s):
+        raise ValueError("Model name: letters, digits, '.', '_' or '-' (max 64 chars)")
+    return s
+
+
+_EMBEDDING_PROVIDERS = ("gemini", "openai")
+
+
+def _parse_embedding_provider(raw: Any) -> str:
+    s = str(raw).strip().lower()
+    if s not in _EMBEDDING_PROVIDERS:
+        raise ValueError("Provider: gemini or openai")
+    return s
+
+
+def _parse_embedding_url(raw: Any) -> str:
+    s = str(raw).strip().rstrip("/")
+    if not (s.startswith("http://") or s.startswith("https://")) or len(s) > 256 or any(c.isspace() for c in s):
+        raise ValueError("URL: http:// or https:// address, no spaces (max 256 chars)")
+    return s
+
+
 def _as_item_list(raw: Any) -> List[str]:
     """Comma-separated string or list to a list of stripped, non-empty items.
     Anything else yields no items, so migration falls back to the default
@@ -367,7 +394,10 @@ _DEFAULT_SYSTEM_PROMPT = (
     "Answer questions directly from your own knowledge whenever possible. "
     "Only call execute_shell when the task genuinely requires running something on this machine "
     "(e.g. file operations, running scripts, checking local system state). "
-    "Use append_memory only when the user explicitly asks you to remember something."
+    "Use append_memory only when the user explicitly asks you to remember something. "
+    "When the user asks what you remember, or about past conversations, plans or facts about them, "
+    "call recall_memory first and answer from what it returns; if nothing matches, say so. "
+    "Never say memories are saved automatically: they are saved only when the user asks."
 )
 
 CATALOG: Tuple[SettingSpec, ...] = (
@@ -529,6 +559,37 @@ CATALOG: Tuple[SettingSpec, ...] = (
         apply_timing="immediate (next web search)",
         description="Model used for execute_web_search (google_search grounding)",
         constraint="Single model name",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDINGS", "bool", _parse_bool,
+        default=False, apply_timing="immediate (next memory save or recall)",
+        description="Embed dated memories with the Gemini embedding API for hybrid recall (sends memory text to Google)",
+        constraint="true/false",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDING_MODEL", "str", _parse_embedding_model,
+        default="gemini-embedding-001", apply_timing="immediate (next memory save or recall)",
+        description="Embedding model for memory vectors (Gemini model for gemini, served model name for openai)",
+        constraint="Model name, letters/digits/._- (max 64 chars)",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDING_PROVIDER", "str", _parse_embedding_provider,
+        default="gemini", apply_timing="immediate (next memory save or recall)",
+        description="Embedding provider for memory vectors: gemini (Gemini API) or openai (OpenAI-compatible /embeddings)",
+        constraint="gemini or openai",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDING_URL", "str", _parse_embedding_url,
+        default="http://127.0.0.1:8766/v1", apply_timing="immediate (next memory save or recall)",
+        description="Base URL of the OpenAI-compatible embeddings API (used when MEMORY_EMBEDDING_PROVIDER=openai)",
+        constraint="http:// or https:// address (max 256 chars)",
+    ),
+    SettingSpec(
+        "MEMORY_EMBEDDING_API_KEY", "str", _parse_openai_key,
+        default="", secret=True, telegram_editable=False, required=False,
+        apply_timing="immediate (next memory save or recall)",
+        description="API key for the openai embedding provider (empty for local servers that need none)",
+        constraint="no whitespace, at most 512 chars",
     ),
 )
 

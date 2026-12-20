@@ -9,7 +9,7 @@ import time
 from typing import Any, Optional
 
 from src.agent.config import BASE_DIR, OFFSET_FILE, SHELLIE_HOME, settings
-from src.agent.core import scheduler, shell
+from src.agent.core import memory, scheduler, shell
 from src.agent.telegram.client import get_me, get_updates, register_prechecks, send_message
 from src.agent.telegram.handlers import enqueue_scheduled, notify_pending_task, process_update, start_queue_worker
 from src.agent.version import __version__
@@ -208,6 +208,8 @@ def main() -> None:
 
     _apply_log_level(settings.get("LOG_LEVEL"))
     settings.on_change("LOG_LEVEL", _apply_log_level)
+
+    memory.maintain()
 
     register_prechecks()
 

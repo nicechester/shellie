@@ -1,7 +1,7 @@
 # Shellie
 
 A personal Telegram agent that runs on your own machine. Zero pip dependencies —
-Python 3.8+ standard library only. Current version: **1.3.0**.
+Python 3.8+ standard library only. Current version: **1.4.0**.
 
 Homepage: https://nicechester.github.io/shellie/
 
