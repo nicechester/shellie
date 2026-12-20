@@ -272,6 +272,18 @@ def _parse_embedding_url(raw: Any) -> str:
     return s
 
 
+def _parse_fact_model(raw: Any) -> str:
+    """Model for automatic fact extraction: empty means the last
+    LLM_MODEL_CHAIN entry (resolved at call time); otherwise exactly one
+    provider/model entry."""
+    if isinstance(raw, str) and not raw.strip():
+        return ""
+    entries = _parse_llm_model_chain(raw)
+    if len(entries) != 1:
+        raise ValueError("Exactly one provider/model entry, or empty")
+    return entries[0]
+
+
 def _as_item_list(raw: Any) -> List[str]:
     """Comma-separated string or list to a list of stripped, non-empty items.
     Anything else yields no items, so migration falls back to the default
@@ -590,6 +602,27 @@ CATALOG: Tuple[SettingSpec, ...] = (
         apply_timing="immediate (next memory save or recall)",
         description="API key for the openai embedding provider (empty for local servers that need none)",
         constraint="no whitespace, at most 512 chars",
+    ),
+    SettingSpec(
+        "FACT_EXTRACTION", "bool", _parse_bool,
+        default=False, apply_timing="immediate (next prompt and next 3:00 batch)",
+        description=(
+            "Automatically extract durable facts from typed prompts once a day (sends prompt text "
+            "to the configured LLM provider)"
+        ),
+        constraint="true/false",
+    ),
+    SettingSpec(
+        "FACT_EXTRACTION_MODEL", "str", _parse_fact_model,
+        default="", apply_timing="immediate (next fact batch)",
+        description="provider/model entry used for fact extraction (empty = last LLM_MODEL_CHAIN entry)",
+        constraint="Empty or one provider/model entry",
+    ),
+    SettingSpec(
+        "FACT_PROFILE_MAX_CHARS", "int", _make_int_parser(500, 8000),
+        default=2000, apply_timing="immediate (next LLM call)",
+        description="Maximum total characters of the automatic memory profile",
+        constraint="500–8000",
     ),
 )
 

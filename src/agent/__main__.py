@@ -9,9 +9,11 @@ import time
 from typing import Any, Optional
 
 from src.agent.config import BASE_DIR, OFFSET_FILE, SHELLIE_HOME, settings
-from src.agent.core import memory, scheduler, shell
+from src.agent.core import extraction, memory, scheduler, shell
 from src.agent.telegram.client import get_me, get_updates, register_prechecks, send_message
-from src.agent.telegram.handlers import enqueue_scheduled, notify_pending_task, process_update, start_queue_worker
+from src.agent.telegram.handlers import (
+    enqueue_scheduled, notify_pending_task, notify_user, process_update, start_queue_worker,
+)
 from src.agent.version import __version__
 from src.agent.web.server import manager
 
@@ -149,6 +151,10 @@ def _run_polling_loop() -> None:
         scheduler.start_ticker(enqueue_scheduled)
     except Exception:
         _LOGGER.exception("Failed to start scheduler")
+    try:
+        extraction.start(notify_user)
+    except Exception:
+        _LOGGER.exception("Failed to start fact extraction")
     offset = _read_offset()
     backoff = 1
 

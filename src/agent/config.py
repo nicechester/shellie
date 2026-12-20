@@ -44,6 +44,7 @@ SHELLIE_WORKSPACE = os.path.abspath(
 MEMORY_DIR = os.path.join(SHELLIE_HOME, "memory")
 MEMORY_FILE = os.path.join(MEMORY_DIR, "MEMORY.md")
 MEMORY_DB_FILE = os.path.join(SHELLIE_HOME, "memory.db")  # dated memories (FTS5 + optional vectors)
+PROMPTS_DIR = os.path.join(MEMORY_DIR, "prompts")  # per-day captured prompts for fact extraction
 SKILLS_DIR = os.path.join(SHELLIE_HOME, "skills")       # user skills (takes priority)
 REPO_SKILLS_DIR = os.path.join(BASE_DIR, "skills")      # built-in repo skills
 OFFSET_FILE = os.path.join(SHELLIE_HOME, ".update_offset")
@@ -56,6 +57,7 @@ os.makedirs(MEMORY_DIR, exist_ok=True)
 os.makedirs(SKILLS_DIR, exist_ok=True)
 os.makedirs(SHELLIE_WORKSPACE, exist_ok=True)
 os.makedirs(TASKS_DIR, mode=0o700, exist_ok=True)
+os.makedirs(PROMPTS_DIR, mode=0o700, exist_ok=True)
 
 # Seed MEMORY.md from the repo template on first run.
 _MEMORY_TEMPLATE = os.path.join(BASE_DIR, "memory", "MEMORY.md")

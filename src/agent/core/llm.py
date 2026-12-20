@@ -110,3 +110,36 @@ def call_llm(
         raise Exception("All LLM models failed (rate limit or transient error).")
     finally:
         _set_retry_status("idle")
+
+
+def call_single(contents: List[Dict[str, Any]], system_text: str) -> str:
+    """One tools-off JSON-mode call for fact extraction (issue #59). Uses
+    FACT_EXTRACTION_MODEL, or the last LLM_MODEL_CHAIN entry when it is empty.
+    No chain walk and no cooldown: a failed call raises, and the caller keeps
+    its input for a later retry. Returns the reply text."""
+    entry = settings.get("FACT_EXTRACTION_MODEL") or settings.get("LLM_MODEL_CHAIN")[-1]
+    provider, _, model = entry.partition("/")
+    try:
+        if provider == "gemini":
+            payload = {
+                "contents": contents,
+                "systemInstruction": {"parts": [{"text": system_text}]},
+                "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+            }
+            result = gemini.attempt_model(
+                model, payload, settings.get("GEMINI_API_KEY"), settings.get("GEMINI_TIMEOUT_SEC"),
+                settings.get("GEMINI_FALLBACK_DELAY_SEC"),
+            )
+        elif provider == "openai":
+            payload = {"messages": openai.to_openai_messages(contents, system_text)}
+            result = openai.attempt_model(
+                model, payload, settings.get("OPENAI_API_BASE"), settings.get("OPENAI_API_KEY"),
+                settings.get("OPENAI_TIMEOUT_SEC"),
+            )
+        else:
+            raise Exception("Unknown LLM provider for fact extraction: {}".format(entry))
+        if not result.ok:
+            raise Exception("Fact extraction model unavailable ({})".format(entry))
+        return gemini.parse_response(result.response).text
+    finally:
+        _set_retry_status("idle")

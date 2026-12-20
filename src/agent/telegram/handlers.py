@@ -13,7 +13,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.agent.config import settings, MEMORY_DIR, SHELLIE_WORKSPACE
-from src.agent.core import chat_admin, mcp, mcp_oauth, scheduler, tasks
+from src.agent.core import chat_admin, extraction, facts, mcp, mcp_oauth, scheduler, tasks
 from src.agent.core.gemini import get_retry_status, parse_response, run_tool
 from src.agent.core.llm import call_llm
 from src.agent.core.memory import core_size_warning, export as export_memory, read_memory
@@ -104,7 +104,7 @@ _SHELL_DELETE_INPUT = True
 
 _SETTINGS_TOKENS = ("/settings", "/get", "/env", "/set", "/unset")
 _BYPASS_TOKENS = (
-    "/mem", "/restart", "/reset", "/sh", "/help", "/queue", "/kill", "/systemlog",
+    "/mem", "/memory", "/forget", "/restart", "/reset", "/sh", "/help", "/queue", "/kill", "/systemlog",
     "/continue", "/discard", "/file", "/browse", "/shell", "/schedule",
 )
 
@@ -120,6 +120,8 @@ _HELP_TEXT = (
     "<code>!!</code> / <code>/shell</code> — toggle shell mode (every message runs as a shell command; "
     "<code>!!</code> / <code>exit</code> / ❌ to leave)\n"
     "<code>/mem</code> — show long-term memory (<code>/mem export</code> writes dated memories to memory/export/)\n"
+    "<code>/memory</code> — list saved profile facts and events with their ids\n"
+    "<code>/forget &lt;id&gt;</code> — delete a saved fact or event (ids such as <code>p3</code> or <code>e9</code>)\n"
     "<code>/reset</code> — clear conversation history\n"
     "<code>/restart</code> — restart the process\n"
     "<code>/queue</code> — show task queue status\n"
@@ -240,6 +242,10 @@ def process_update(update: Dict[str, Any]) -> None:
         return
     if _handle_bypass_command(chat_id, text):
         return
+    try:
+        extraction.capture(text)
+    except Exception:
+        _LOGGER.debug("Prompt capture for fact extraction failed", exc_info=True)
     text, refs = _consume_uploads(text)
     _task_queue.put(_QueueItem(chat_id, text, user_id=user_id, attachments=refs))
 
@@ -1129,6 +1135,54 @@ def _handle_restart(chat_id: int) -> None:
     sys.exit(0)
 
 
+_MEMORY_EVENT_LIMIT = 50
+
+
+def _memory_listing_text() -> str:
+    """/memory: saved profile facts and recent auto events, each with its id."""
+    profile, events = facts.list_all()
+    cap = settings.get("FACT_PROFILE_MAX_CHARS")
+    used = sum(len(text) for _rid, _key, text in profile)
+    lines = ["🧠 <b>Saved facts</b> (profile {}/{} chars)".format(used, cap)]
+    if not settings.get("FACT_EXTRACTION"):
+        lines.append("Automatic extraction is off (FACT_EXTRACTION).")
+    lines.append("")
+    lines.append("<b>Profile</b>" if profile else "No profile facts.")
+    for rid, key, text in profile:
+        lines.append("<code>p{}</code> {}: {}".format(rid, _esc(key), _esc(text)))
+    lines.append("")
+    lines.append("<b>Events</b>" if events else "No dated events.")
+    for rid, day, text in events[:_MEMORY_EVENT_LIMIT]:
+        lines.append("<code>e{}</code> {}: {}".format(rid, _esc(day), _esc(text)))
+    if used >= cap:
+        lines.append("")
+        lines.append("⚠️ Profile is full. Use /forget to free space.")
+    lines.append("")
+    lines.append("Delete with <code>/forget p3</code> or <code>/forget e9</code>.")
+    return "\n".join(lines)
+
+
+def _handle_forget_command(chat_id: int, text: str) -> None:
+    tokens = text.split()
+    if len(tokens) != 2:
+        send_message(chat_id, "Usage: <code>/forget p3</code> or <code>/forget e9</code> (ids from /memory)")
+        return
+    ok, message = facts.forget(tokens[1])
+    if ok:
+        send_message(chat_id, "🧠 Forgotten: " + _esc(message))
+    else:
+        send_message(chat_id, "🧠 " + _esc(message))
+
+
+def notify_user(text: str) -> None:
+    """HTML notice to the allowed user, used by the fact-extraction batch on its own thread.
+    No-op when no user is configured."""
+    user_id = settings.get("ALLOWED_USER_ID")
+    if user_id is None:
+        return
+    send_message(user_id, text)
+
+
 def _handle_bypass_command(chat_id: int, text: str) -> bool:
     global _last_media_group_id
     if text.startswith("!"):
@@ -1164,6 +1218,14 @@ def _handle_bypass_command(chat_id: int, text: str) -> bool:
         if warning:
             reply += "\n\n⚠️ {}".format(html.escape(warning))
         send_message(chat_id, reply)
+        return True
+
+    if cmd == "/memory":
+        send_message(chat_id, _memory_listing_text())
+        return True
+
+    if cmd == "/forget":
+        _handle_forget_command(chat_id, text)
         return True
 
     if cmd == "/reset":
@@ -1924,6 +1986,14 @@ def _run_tool_for_chat(chat_id: int, name: str, args: Dict[str, Any]) -> str:
                 )
             except Exception:
                 _LOGGER.debug("Failed to send MCP proposal", exc_info=True)
+        return result
+    if name in ("update_memory", "forget_memory"):
+        result = run_tool(name, args)
+        if isinstance(result, str) and result.startswith("OK:"):
+            try:
+                send_message(chat_id, "🧠 " + _esc(result))
+            except Exception:
+                _LOGGER.debug("Failed to send memory change notice", exc_info=True)
         return result
     if name == "manage_schedule":
         result = run_tool(name, args)

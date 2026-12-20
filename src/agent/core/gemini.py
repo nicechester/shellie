@@ -9,7 +9,7 @@ from collections import namedtuple
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.agent.config import REPO_SKILLS_DIR, SKILLS_DIR, settings
-from src.agent.core import chat_admin, mcp, scheduler, shell
+from src.agent.core import chat_admin, facts, mcp, scheduler, shell
 from src.agent.core.memory import append_memory, read_memory, recall
 from src.agent.utils.http import http_post_h
 
@@ -203,6 +203,57 @@ def _recall_memory_run(args: Dict[str, Any]) -> str:
         return "Error: memory recall failed ({})".format(exc.__class__.__name__)
 
 
+def _update_memory_declaration() -> Dict[str, Any]:
+    return {
+        "name": "update_memory",
+        "description": (
+            "Replace the text of a saved profile fact (p<n>) or dated event (e<n>) by id. "
+            "The ids are shown in [user profile] and /memory. Use this for corrections instead of "
+            "saving a contradicting memory."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "id": {"type": "STRING", "description": "Fact id such as p3 or e9"},
+                "text": {"type": "STRING", "description": "Replacement text, one line, at most 200 characters"},
+            },
+            "required": ["id", "text"],
+        },
+    }
+
+
+def _update_memory_run(args: Dict[str, Any]) -> str:
+    try:
+        ok, message = facts.update(str(args.get("id", "")), args.get("text"))
+    except Exception as exc:
+        _LOGGER.warning("update_memory failed: %s", exc.__class__.__name__)
+        return "Error: memory update failed ({})".format(exc.__class__.__name__)
+    return "OK: " + message if ok else "Error: " + message
+
+
+def _forget_memory_declaration() -> Dict[str, Any]:
+    return {
+        "name": "forget_memory",
+        "description": "Delete a saved profile fact (p<n>) or dated event (e<n>) by id.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "id": {"type": "STRING", "description": "Fact id such as p3 or e9"},
+            },
+            "required": ["id"],
+        },
+    }
+
+
+def _forget_memory_run(args: Dict[str, Any]) -> str:
+    try:
+        ok, message = facts.forget(str(args.get("id", "")))
+    except Exception as exc:
+        _LOGGER.warning("forget_memory failed: %s", exc.__class__.__name__)
+        return "Error: memory delete failed ({})".format(exc.__class__.__name__)
+    return "OK: forgot {}".format(message) if ok else "Error: " + message
+
+
 def call_web_search(query: str) -> str:
     """Call the search model with google_search grounding and return the answer text."""
     key = settings.get("GEMINI_API_KEY")
@@ -383,6 +434,8 @@ TOOL_REGISTRY: List[ToolEntry] = [
     ToolEntry("execute_shell", _execute_shell_declaration, _execute_shell_run),
     ToolEntry("append_memory", _append_memory_declaration, _append_memory_run),
     ToolEntry("recall_memory", _recall_memory_declaration, _recall_memory_run),
+    ToolEntry("update_memory", _update_memory_declaration, _update_memory_run),
+    ToolEntry("forget_memory", _forget_memory_declaration, _forget_memory_run),
     ToolEntry("execute_web_search", _execute_web_search_declaration, _execute_web_search_run),
     ToolEntry("send_file", _send_file_declaration, _send_file_run),
     ToolEntry("view_file", _view_file_declaration, _view_file_run),
@@ -471,6 +524,9 @@ def build_system_instruction() -> Dict[str, Any]:
     text = settings.get("SYSTEM_PROMPT")
     text += "\n\n[long-term memory]\n" + read_memory()
     text += '\n(older memories are not shown above: call recall_memory(query) to search them)'
+    profile = facts.profile_block()
+    if profile:
+        text += "\n\n" + profile
 
     skills_text = list_skills()
     if skills_text:
