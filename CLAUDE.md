@@ -29,7 +29,7 @@ bypass, 24/7 via launchd/systemd.
 
 - `config.py` — path constants (BASE_DIR, MEMORY_DIR/FILE, SKILLS_DIR,
   OFFSET_FILE, SETTINGS_FILE), pure `parse_dotenv()`, re-exports `settings`.
-- `settings.py` — `SettingSpec` catalog (**27 keys**) + `SettingsStore`
+- `settings.py` — `SettingSpec` catalog (**30 keys**) + `SettingsStore`
   singleton: 3 layers (defaults < .env/os.environ read once at startup <
   settings.json overrides), copy-on-write lock-free reads, serialized
   all-or-nothing `update/unset` with per-key prechecks, atomic 0600 persist,
@@ -49,6 +49,8 @@ bypass, 24/7 via launchd/systemd.
   dated files `memory/YYYY-MM-DD.md` (append_memory target, one-line entries).
   `read_memory()` injects **core + today only**; older memories are grep-searched
   on demand (hint injected into system prompt).
+- `core/facts.py` — keyed profile facts (`facts` table in memory.db, `p<n>` ids, 2000-char cap via FACT_PROFILE_MAX_CHARS) and auto events (`entries` rows with source='auto', `e<n>` ids); `apply_ops` (add/update only), `update`/`forget` (only auto rows; never MEMORY.md), `profile_block()` injected by `build_system_instruction`, `looks_secret()` deny check.
+- `core/extraction.py` — FACT_EXTRACTION (off by default): `capture()` appends typed prompts to `memory/prompts/YYYY-MM-DD.jsonl` (0600); daemon thread compiles finished days at 3:00 local (startup catch-up) via `llm.call_single` (FACT_EXTRACTION_MODEL or last chain entry); 3 attempts per day then discard; one 🧠 notice per run. `/memory` lists facts with ids, `/forget <id>` deletes; LLM tools `update_memory` / `forget_memory`.
 - `core/tasks.py` — task-file CRUD: atomic 0600 `current.json` under
   `SHELLIE_HOME/tasks`, single slot, 3-day expiry, corrupt files preserved as
   `.corrupt-*` for debugging.
