@@ -12,8 +12,8 @@ machine you own (a Mac, a Linux PC, or a Raspberry Pi) and gives you two ways
 to interact with it:
 
 - **Bypass track** — commands are handled directly, with no LLM call: shell
-  (`!<cmd>`, `/sh`, `/shell`), memory (`/mem`), session (`/reset`, `/restart`,
-  `/queue`, `/kill`), tasks (`/continue`, `/discard`), files (`/file`,
+  (`!<cmd>`, `/sh`, `/shell`), memory (`/mem`, `/memory`, `/forget`), session (`/reset`, `/restart`,
+  `/update`, `/queue`, `/kill`), tasks (`/continue`, `/discard`), files (`/file`,
   `/browse`), schedules (`/schedule`), MCP login (`/mcp`), logs (`/systemlog`),
   and settings (`/settings`, `/get`, `/set`, `/unset`). Shell commands run in ~0.1s.
 - **LLM track** — any other message goes to the LLM. The chain is
@@ -249,10 +249,13 @@ This stops and removes the service. Your data in `~/.shellie` and
 | `/reset` | Bypass | Clears conversation history and the queue (context only, not `MEMORY.md`, not schedules) |
 | `/kill` | Bypass | Drains the queue and discards the unfinished task, keeping conversation history |
 | `/queue` | Bypass | Shows queue status, plus live Gemini retry or cooldown state |
+| `/update` | Bypass | Checks origin for the newest `X.Y.Z` release tag and shows its commits and changed files. Confirm to fast-forward the checkout to that tag, then restart. Refuses a dirty tree, local commits that are not in the release, or a non-git install. Only runs what you confirm |
+| `/memory` | Bypass | Lists saved profile facts (`p<n>` ids) and automatic events (`e<n>` ids), with the profile size |
+| `/forget <id>` | Bypass | Deletes one saved profile fact (`p<n>`) or automatic event (`e<n>`) by id, as shown in `/memory` |
 | `/restart` | Bypass | Exits the process; the service manager restarts it. Warns if no service manager is detected. Use it to pick up **code** changes — setting changes already hot-apply |
 | `/systemlog [N]` | Bypass | Last N log lines (default 50, max 500): from the journal under systemd, from `agent.log` under launchd |
 | `/help` | Bypass | Shows the version and the command reference |
-| `/settings`, `/env` | Bypass (settings) | Lists all 25 keys with current value (masked if secret), source, and apply timing |
+| `/settings`, `/env` | Bypass (settings) | Lists all 33 keys with current value (masked if secret), source, and apply timing |
 | `/get KEY`, `/env KEY` | Bypass (settings) | Detail view for one key: value, source, default, constraint, apply timing |
 | `/set KEY VALUE` | Bypass (settings) | Applies an override immediately (rejected for web-only keys) |
 | `/unset KEY` | Bypass (settings) | Removes an override, falling back to the env/default layer |
@@ -361,7 +364,7 @@ does nothing until you restart — and even after a restart, if an override
 for that key already exists in `settings.json`, your new `.env` value stays
 shadowed until you `/unset` that key (or delete `settings.json`).
 
-### 25-key reference
+### 33-key reference
 
 | Key | Default | Range / format | Telegram-editable | Apply timing |
 |---|---|---|---|---|
@@ -390,6 +393,14 @@ shadowed until you `/unset` that key (or delete `settings.json`).
 | `OPENAI_API_BASE` | `https://api.openai.com/v1` | `http://` or `https://` URL (e.g. `http://localhost:11434/v1` for Ollama) | Yes | immediate (next LLM call) |
 | `OPENAI_API_KEY` | `""` (none) | No whitespace, at most 512 chars; empty for local servers | No (web-only, secret) | immediate (next LLM call) |
 | `OPENAI_TIMEOUT_SEC` | `120` | 5–300 | Yes | immediate (next LLM call) |
+| `MEMORY_EMBEDDINGS` | `false` | `true`/`false` | Yes | immediate (next memory save or recall). Sends memory text to the embedding provider |
+| `MEMORY_EMBEDDING_PROVIDER` | `gemini` | `gemini` or `openai` (OpenAI-compatible `/embeddings`) | Yes | immediate (next memory save or recall) |
+| `MEMORY_EMBEDDING_MODEL` | `gemini-embedding-001` | Letters, digits, `._-`, max 64 chars. Gemini model for `gemini`; served model name for `openai` | Yes | immediate (next memory save or recall) |
+| `MEMORY_EMBEDDING_URL` | `http://127.0.0.1:8766/v1` | `http://` or `https://` URL, no spaces, max 256 chars (used with `openai`) | Yes | immediate (next memory save or recall) |
+| `MEMORY_EMBEDDING_API_KEY` | `""` (none) | No whitespace, at most 512 chars; empty for local servers | No (web-only, secret) | immediate (next memory save or recall) |
+| `FACT_EXTRACTION` | `false` | `true`/`false` | Yes | immediate (next prompt and next 3:00 batch). Sends typed prompt text to the LLM provider |
+| `FACT_EXTRACTION_MODEL` | `""` (last `LLM_MODEL_CHAIN` entry) | Empty or one `provider/model` entry | Yes | immediate (next fact batch) |
+| `FACT_PROFILE_MAX_CHARS` | `2000` | 500–8000 | Yes | immediate (next LLM call) |
 
 #### LLM fallback chain (`LLM_MODEL_CHAIN`)
 
@@ -562,6 +573,22 @@ from the web UI, Telegram commands alone can never lock you out of the bot.
 
 In-flight task state is persisted to `~/.shellie/tasks/current.json` (mode 0600): the file is created when an LLM task starts, updated on each wrap-up/continuation, and deleted when the task completes (or on `/reset`, `/kill`, `/discard`). On restart, the process does **not** auto-resume; instead it notifies you about the unfinished task and waits for `/continue` (resume) or `/discard` (drop). Task files expire after 3 days of inactivity and are deleted automatically.
 
+### Long-term memory and facts
+
+Shellie keeps memory in three layers:
+
+- **Core memory** — `memory/MEMORY.md`. Loaded into every conversation. Never written automatically.
+- **Dated memory** — `memory/YYYY-MM-DD.md`, one line per entry. Written when you say "remember …" (the `append_memory` tool). Today's file is loaded; older days are found by search.
+- **Profile facts and events** — saved in `memory.db`. Profile facts (`p<n>`) are injected into the system prompt, capped by `FACT_PROFILE_MAX_CHARS`. Automatic events (`e<n>`) are searchable only.
+
+**Recall** uses SQLite FTS5 keyword search ranked by bm25. With `MEMORY_EMBEDDINGS=true`, vector similarity is merged into the ranking (reciprocal rank fusion). Vectors come from `MEMORY_EMBEDDING_PROVIDER`: `gemini` (Gemini API) or `openai` (any OpenAI-compatible `/embeddings` server, such as a local MiniLM service). Each stored vector is tagged with its provider and model, so switching either one re-embeds the stored rows.
+
+**Automatic facts (`FACT_EXTRACTION`, off by default).** While it is on, typed prompts are appended to `memory/prompts/YYYY-MM-DD.jsonl` (mode 0600). Once a day at 3:00 local time, the day's prompts are compiled into facts by `FACT_EXTRACTION_MODEL` (or the last `LLM_MODEL_CHAIN` entry). Facts appear after that run, not immediately. A day that fails three times is discarded. Only prompts you typed are captured, not replies. The model decides what is durable, and secret-looking text is refused.
+
+**Controls:** `/memory` lists facts and events with their ids. `/forget <id>` deletes one. Saying "remember …" saves to dated memory at once.
+
+**Privacy:** `MEMORY_EMBEDDINGS` sends memory text to the embedding provider. `FACT_EXTRACTION` sends prompt text to the LLM provider. For fully local operation, use `MEMORY_EMBEDDING_PROVIDER=openai` with a local service and leave `FACT_EXTRACTION` off, or point `OPENAI_API_BASE` at a local LLM server.
+
 ## 8. Skills
 
 Skills come in two places, and a user skill with the same name overrides a built-in one:
@@ -616,7 +643,7 @@ Skills are auto-listed in the LLM's system prompt as
 src/agent/
   __main__.py       entry point: POSIX guard, single-instance lock, polling loop, signal handlers
   config.py         path constants, .env parser (parse_dotenv, pure function)
-  settings.py       25-key SettingSpec catalog + SettingsStore (layering, precheck, persistence)
+  settings.py       33-key SettingSpec catalog + SettingsStore (layering, precheck, persistence)
   version.py        __version__ (keep in sync with pyproject.toml)
   core/
     shell.py        POSIX shell resolution + execution (timeout, process group, env scrubbing)
@@ -629,6 +656,10 @@ src/agent/
     chat_admin.py   skill create/update/remove and MCP add/remove proposals with confirmation
     scheduler.py    scheduled prompts: spec parsing, persistence, ticker thread
     tasks.py        task persistence for continuation across restarts
+    memory_db.py    memory.db: FTS5 keyword recall, optional embedding vectors (gemini or openai)
+    facts.py        profile facts (p<n>) and automatic events (e<n>), profile block for the prompt
+    extraction.py   opt-in FACT_EXTRACTION: prompt capture and the daily 3:00 compile
+    updater.py      /update: release-tag check and fast-forward (git only)
   telegram/
     client.py       Telegram Bot API calls (getUpdates, sendMessage, getMe, ...)
     handlers.py     command routing, settings and /mcp commands, function-calling loop, history
