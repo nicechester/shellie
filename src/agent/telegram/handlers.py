@@ -13,7 +13,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.agent.config import settings, MEMORY_DIR, SHELLIE_WORKSPACE
-from src.agent.core import chat_admin, extraction, facts, mcp, mcp_oauth, scheduler, tasks
+from src.agent.core import chat_admin, extraction, facts, mcp, mcp_oauth, scheduler, tasks, updater
 from src.agent.core.gemini import get_retry_status, parse_response, run_tool
 from src.agent.core.llm import call_llm
 from src.agent.core.memory import core_size_warning, export as export_memory, read_memory
@@ -73,6 +73,7 @@ _BROWSE_MAX_ENTRIES = 98
 _BROWSE_LABEL_MAX = 40
 _CALLBACK_RE = re.compile(r"^([df]):(\d{1,9})$")
 _MCP_PROPOSAL_RE = re.compile(r"^mcp:([yn]):([0-9a-f]{8})$")
+_UPDATE_RE = re.compile(r"^upd:([yn]):(\d{1,6}\.\d{1,6}\.\d{1,6})$")
 _PROPOSAL_ID_RE = re.compile(r"proposal ([0-9a-f]{8}) ")
 
 
@@ -105,7 +106,7 @@ _SHELL_DELETE_INPUT = True
 _SETTINGS_TOKENS = ("/settings", "/get", "/env", "/set", "/unset")
 _BYPASS_TOKENS = (
     "/mem", "/memory", "/forget", "/restart", "/reset", "/sh", "/help", "/queue", "/kill", "/systemlog",
-    "/continue", "/discard", "/file", "/browse", "/shell", "/schedule",
+    "/continue", "/discard", "/file", "/browse", "/shell", "/schedule", "/update",
 )
 
 
@@ -124,6 +125,7 @@ _HELP_TEXT = (
     "<code>/forget &lt;id&gt;</code> — delete a saved fact or event (ids such as <code>p3</code> or <code>e9</code>)\n"
     "<code>/reset</code> — clear conversation history\n"
     "<code>/restart</code> — restart the process\n"
+    "<code>/update</code> — update to the latest release tag (asks first, then restarts)\n"
     "<code>/queue</code> — show task queue status\n"
     "<code>/kill</code> — drain queue and discard pending tasks\n"
     "<code>/continue</code> — resume the unfinished task\n"
@@ -777,6 +779,53 @@ def _handle_mcp_proposal_callback(
         _send_mcp_auth_link(chat_id, entry)
 
 
+def _update_plan_text(plan: updater.Plan) -> str:
+    lines = ["⬆️ <b>{}</b>".format(_esc(plan.message))]
+    if plan.commits:
+        lines.append("")
+        lines.extend("• " + _esc(subject) for subject in plan.commits)
+    if plan.file_count:
+        lines.append("")
+        lines.append("{} file(s) changed".format(plan.file_count))
+        lines.extend("<code>{}</code>".format(_esc(path)) for path in plan.files)
+    lines.append("")
+    lines.append("Confirm to fast-forward to this release and restart.")
+    return "\n".join(lines)
+
+
+def _handle_update(chat_id: int) -> None:
+    """/update: show the release plan; the confirm button runs the update."""
+    plan = updater.check()
+    if plan.state != updater.UPDATE or plan.latest is None:
+        send_message(chat_id, _version_header() + _esc(plan.message))
+        return
+    markup = {
+        "inline_keyboard": [[
+            {"text": "⬆️ Update to {}".format(plan.latest), "callback_data": "upd:y:" + plan.latest},
+            {"text": "Cancel", "callback_data": "upd:n:" + plan.latest},
+        ]]
+    }
+    send_message(chat_id, _version_header() + _update_plan_text(plan), reply_markup=markup)
+
+
+def _handle_update_callback(
+    cq_id: Any, chat_id: int, message_id: int, yes: bool, tag: str
+) -> None:
+    """Confirm or cancel an /update prompt. apply() re-checks everything before touching git."""
+    if not yes:
+        edit_message_text(chat_id, message_id, "✖ Update to {} cancelled.".format(_esc(tag)),
+                          reply_markup={"inline_keyboard": []})
+        answer_callback_query(cq_id, "Cancelled")
+        return
+    answer_callback_query(cq_id, "Updating…")
+    ok, msg = updater.apply(tag)
+    if not ok:
+        edit_message_text(chat_id, message_id, "⚠️ " + _esc(msg), reply_markup={"inline_keyboard": []})
+        return
+    edit_message_text(chat_id, message_id, "✅ " + _esc(msg), reply_markup={"inline_keyboard": []})
+    _handle_restart(chat_id)
+
+
 def _handle_callback(cq: Dict[str, Any]) -> None:
     cq_id = cq.get("id")
     from_user = cq.get("from")
@@ -809,6 +858,11 @@ def _handle_callback(cq: Dict[str, Any]) -> None:
     pm = _MCP_PROPOSAL_RE.match(data)
     if pm:
         _handle_mcp_proposal_callback(cq_id, chat_id, message_id, pm.group(1) == "y", pm.group(2))
+        return
+
+    um = _UPDATE_RE.match(data)
+    if um:
+        _handle_update_callback(cq_id, chat_id, message_id, um.group(1) == "y", um.group(2))
         return
 
     m = _CALLBACK_RE.match(data)
@@ -1305,6 +1359,10 @@ def _handle_bypass_command(chat_id: int, text: str) -> bool:
 
     if cmd == "/restart":
         _handle_restart(chat_id)
+        return True
+
+    if cmd == "/update":
+        _handle_update(chat_id)
         return True
 
     if cmd == "/help":
