@@ -267,7 +267,7 @@ details p { margin: 0.6rem 0 0; color: var(--text); }
     <div class="grid">
       <div class="card">
         <h3>Bypass track: instant, no LLM</h3>
-        <p>Commands run right away, with no model call. <code>!&lt;cmd&gt;</code> runs a shell command in about 0.1 seconds. Memory, schedules, files and settings have their own slash commands, such as <code>/mem</code>, <code>/schedule</code>, <code>/file</code> and <code>/set</code>.</p>
+        <p>Commands run right away, with no model call. <code>!&lt;cmd&gt;</code> runs a shell command in about 0.1 seconds. Memory, schedules, files and settings have their own slash commands, such as <code>/mem</code>, <code>/memory</code>, <code>/schedule</code>, <code>/file</code>, <code>/update</code> and <code>/set</code>.</p>
       </div>
       <div class="card">
         <h3>LLM track: everything else</h3>
@@ -284,7 +284,8 @@ details p { margin: 0.6rem 0 0; color: var(--text); }
     <div class="grid">
       <div class="card">
         <h3>Long-term memory</h3>
-        <p>A permanent core file you curate, plus daily notes the model appends. Core plus today's notes go into every call; older notes are searched on demand.</p>
+        <p>A permanent core file you curate, plus daily notes the model appends. Core plus today's notes go into every call. Older notes are found by keyword search (FTS5, ranked by bm25), with optional embeddings for meaning-based recall.</p>
+        <p>Saved profile facts go into every call too, capped by a size limit. <code>/memory</code> lists them with ids and <code>/forget</code> deletes one. Opt-in fact extraction (<code>FACT_EXTRACTION</code>) compiles your typed prompts into facts each night.</p>
       </div>
       <div class="card">
         <h3>Scheduled prompts</h3>
@@ -305,7 +306,11 @@ details p { margin: 0.6rem 0 0; color: var(--text); }
       </div>
       <div class="card">
         <h3>Runtime settings</h3>
-        <p>25 settings can be changed without a restart. Most work from Telegram; secrets and <code>ALLOWED_USER_ID</code> are web-only.</p>
+        <p>33 settings can be changed without a restart. Most work from Telegram; secrets and <code>ALLOWED_USER_ID</code> are web-only.</p>
+      </div>
+      <div class="card">
+        <h3>Self-update</h3>
+        <p><code>/update</code> checks for the newest release, shows what changed, and waits for your confirmation. Then it fast-forwards the checkout and restarts. It refuses to run on a dirty tree or diverged history.</p>
       </div>
     </div>
   </div>
